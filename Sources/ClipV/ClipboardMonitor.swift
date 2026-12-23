@@ -76,9 +76,42 @@ final class ClipboardMonitor: ObservableObject {
     }
 
     func togglePin(item: ClipboardItem) {
+        let wasPinned = item.isPinned
         store.togglePin(id: item.id, persistToDisk: settings.persistHistory)
         syncItems()
-        showToast(item.isPinned ? "Unpinned" : "Pinned")
+        showToast(wasPinned ? "Unpinned" : "Pinned")
+    }
+
+    func movePin(item: ClipboardItem, by delta: Int) {
+        guard item.isPinned else { return }
+        store.movePin(id: item.id, by: delta, persistToDisk: settings.persistHistory)
+        syncItems()
+    }
+
+    func movePin(draggedID: UUID, toPositionOf targetID: UUID) {
+        store.movePin(id: draggedID, toPositionOf: targetID, persistToDisk: settings.persistHistory)
+        syncItems()
+    }
+
+    func copyTextOnly(_ text: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        let newCount = pasteboard.changeCount
+        ignoredSelfChangeCount = newCount
+        lastChangeCount = newCount
+        settings.recordRecentEmoji(text)
+        showToast("Copied \(text)")
+    }
+
+    func prepareTextForPaste(_ text: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        let newCount = pasteboard.changeCount
+        ignoredSelfChangeCount = newCount
+        lastChangeCount = newCount
+        settings.recordRecentEmoji(text)
     }
 
     func delete(item: ClipboardItem) {

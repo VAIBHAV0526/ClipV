@@ -238,7 +238,7 @@ struct SettingsView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
-            Text("Version 1.0.0 · Open Source (MIT)")
+            Text("Version 1.1.0 · Open Source (MIT)")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
 

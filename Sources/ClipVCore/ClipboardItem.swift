@@ -37,6 +37,7 @@ public struct ClipboardItem: Identifiable, Codable, Equatable, Sendable {
     public var createdAt: Date
     public var lastCopiedAt: Date
     public var isPinned: Bool
+    public var pinOrder: Int?
     public var contentHash: String
     public var detectedColor: RGBAColor?
     public var rtfDataBase64: String?
@@ -54,6 +55,7 @@ public struct ClipboardItem: Identifiable, Codable, Equatable, Sendable {
         createdAt: Date = Date(),
         lastCopiedAt: Date = Date(),
         isPinned: Bool = false,
+        pinOrder: Int? = nil,
         contentHash: String,
         detectedColor: RGBAColor? = nil,
         rtfDataBase64: String? = nil
@@ -70,6 +72,7 @@ public struct ClipboardItem: Identifiable, Codable, Equatable, Sendable {
         self.createdAt = createdAt
         self.lastCopiedAt = lastCopiedAt
         self.isPinned = isPinned
+        self.pinOrder = pinOrder
         self.contentHash = contentHash
         self.detectedColor = detectedColor
         self.rtfDataBase64 = rtfDataBase64

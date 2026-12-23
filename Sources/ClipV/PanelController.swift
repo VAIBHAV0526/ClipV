@@ -30,18 +30,30 @@ final class PopupViewModel: ObservableObject {
         didSet {
             if selectedTab != oldValue {
                 selectedIndex = 0
+                selectedEmojiIndex = 0
                 onFilterChanged?()
+            }
+        }
+    }
+    @Published var selectedEmojiCategory: EmojiCategory = .all {
+        didSet {
+            if selectedEmojiCategory != oldValue {
+                selectedEmojiIndex = 0
             }
         }
     }
     @Published var searchQuery: String = "" {
         didSet {
             selectedIndex = 0
+            selectedEmojiIndex = 0
             onFilterChanged?()
         }
     }
     @Published var selectedIndex: Int = 0
+    @Published var selectedEmojiIndex: Int = 0
     @Published var hoveredID: UUID?
+    @Published var draggingItemID: UUID?
+    @Published var dropTargetItemID: UUID?
     @Published var searchFocusRequestID: Int = 0
     @Published var hasAccessibilityPermission: Bool = PasteService.hasAccessibilityPermission
     @Published var permissionBannerDismissed: Bool = false
@@ -52,8 +64,17 @@ final class PopupViewModel: ObservableObject {
         searchQuery = ""
         selectedTab = .all
         selectedIndex = 0
+        selectedEmojiIndex = 0
+        draggingItemID = nil
+        dropTargetItemID = nil
         hasAccessibilityPermission = PasteService.hasAccessibilityPermission
         searchFocusRequestID += 1
+    }
+
+    func moveEmojiSelection(by delta: Int, count: Int) {
+        guard count > 0 else { return }
+        let next = min(max(selectedEmojiIndex + delta, 0), count - 1)
+        selectedEmojiIndex = next
     }
 
     func clampSelection(count: Int) {
@@ -80,8 +101,15 @@ final class PopupViewModel: ObservableObject {
 enum ClipVTab: String, CaseIterable, Identifiable {
     case all = "All"
     case pinned = "Pinned"
+    case emoji = "Emoji"
 
     var id: String { rawValue }
+
+    var next: ClipVTab {
+        let all = Self.allCases
+        guard let idx = all.firstIndex(of: self) else { return .all }
+        return all[(idx + 1) % all.count]
+    }
 }
 
 @MainActor
@@ -90,6 +118,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private let viewModel: PopupViewModel
     private let monitor: ClipboardMonitor
     private let onSelectPaste: (ClipboardItem, Bool) -> Void
+    private let onSelectPasteText: (String) -> Void
     private let onOpenSettings: () -> Void
     private let onQuit: () -> Void
 
@@ -97,18 +126,21 @@ final class PanelController: NSObject, NSWindowDelegate {
     private var globalClickMonitor: Any?
     private(set) var isVisible: Bool = false
 
-    private let panelSize = NSSize(width: 392, height: 500)
+    private let panelSize = NSSize(width: 404, height: 508)
+    private let emojiColumns = 8
 
     init(
         monitor: ClipboardMonitor,
         viewModel: PopupViewModel,
         onSelectPaste: @escaping (ClipboardItem, Bool) -> Void,
+        onSelectPasteText: @escaping (String) -> Void,
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.monitor = monitor
         self.viewModel = viewModel
         self.onSelectPaste = onSelectPaste
+        self.onSelectPasteText = onSelectPasteText
         self.onOpenSettings = onOpenSettings
         self.onQuit = onQuit
 
@@ -142,6 +174,9 @@ final class PanelController: NSObject, NSWindowDelegate {
             viewModel: viewModel,
             onPaste: { [weak self] item, plain in
                 self?.onSelectPaste(item, plain)
+            },
+            onPasteText: { [weak self] text in
+                self?.onSelectPasteText(text)
             },
             onCopy: { [weak self] item, plain in
                 self?.monitor.copyOnly(item: item, plainText: plain)
@@ -307,6 +342,82 @@ final class PanelController: NSObject, NSWindowDelegate {
             return true
         }
 
+        // Tab cycles All -> Pinned -> Emoji
+        if event.keyCode == 48 && flags.isEmpty {
+            viewModel.selectedTab = viewModel.selectedTab.next
+            return true
+        }
+
+        // ⌘F focus search
+        if flags == .command && event.charactersIgnoringModifiers?.lowercased() == "f" {
+            viewModel.requestSearchFocus()
+            return true
+        }
+
+        // ⌘, open settings
+        if flags == .command && event.charactersIgnoringModifiers == "," {
+            hide()
+            onOpenSettings()
+            return true
+        }
+
+        // Dedicated keyboard navigation for Emoji & Symbols tab
+        if viewModel.selectedTab == .emoji {
+            let emojis = EmojiCatalog.filtered(
+                category: viewModel.selectedEmojiCategory,
+                query: viewModel.searchQuery,
+                recentSymbols: monitor.settings.recentEmojis
+            )
+            if event.keyCode == 123 { // Left arrow
+                viewModel.moveEmojiSelection(by: -1, count: emojis.count)
+                return true
+            }
+            if event.keyCode == 124 { // Right arrow
+                viewModel.moveEmojiSelection(by: 1, count: emojis.count)
+                return true
+            }
+            if event.keyCode == 126 { // Up arrow
+                viewModel.moveEmojiSelection(by: -emojiColumns, count: emojis.count)
+                return true
+            }
+            if event.keyCode == 125 { // Down arrow
+                viewModel.moveEmojiSelection(by: emojiColumns, count: emojis.count)
+                return true
+            }
+            if event.keyCode == 36 || event.keyCode == 76 { // Return pastes emoji/symbol
+                guard !emojis.isEmpty else { return true }
+                let idx = min(max(viewModel.selectedEmojiIndex, 0), emojis.count - 1)
+                onSelectPasteText(emojis[idx].symbol)
+                return true
+            }
+            if flags == .command && event.charactersIgnoringModifiers?.lowercased() == "c" {
+                if let fieldEditor = panel.firstResponder as? NSTextView, fieldEditor.selectedRange().length > 0 {
+                    return false
+                }
+                guard !emojis.isEmpty else { return true }
+                let idx = min(max(viewModel.selectedEmojiIndex, 0), emojis.count - 1)
+                monitor.copyTextOnly(emojis[idx].symbol)
+                return true
+            }
+            return false
+        }
+
+        // ⌥↑ / ⌥↓ reorder pinned item
+        if flags == .option && (event.keyCode == 126 || event.keyCode == 125) {
+            guard !items.isEmpty else { return true }
+            let idx = min(max(viewModel.selectedIndex, 0), items.count - 1)
+            let item = items[idx]
+            if item.isPinned {
+                let delta = (event.keyCode == 126) ? -1 : 1
+                monitor.movePin(item: item, by: delta)
+                let updated = currentFilteredItems()
+                if let newIdx = updated.firstIndex(where: { $0.id == item.id }) {
+                    viewModel.selectedIndex = newIdx
+                }
+            }
+            return true
+        }
+
         // Up / Down arrows (or Ctrl+P / Ctrl+N)
         if event.keyCode == 126 || (flags == .control && event.charactersIgnoringModifiers == "p") {
             viewModel.moveSelection(by: -1, count: items.count)
@@ -326,24 +437,12 @@ final class PanelController: NSObject, NSWindowDelegate {
             return true
         }
 
-        // Tab toggles All / Pinned when Cmd is pressed or Shift+Tab
-        if event.keyCode == 48 && flags.isEmpty {
-            viewModel.selectedTab = (viewModel.selectedTab == .all) ? .pinned : .all
-            return true
-        }
-
         // ⌘1–⌘9 quick paste
         if flags == .command, let chars = event.charactersIgnoringModifiers, let digit = Int(chars), (1...9).contains(digit) {
             let idx = digit - 1
             if idx < items.count {
                 onSelectPaste(items[idx], false)
             }
-            return true
-        }
-
-        // ⌘F focus search
-        if flags == .command && event.charactersIgnoringModifiers?.lowercased() == "f" {
-            viewModel.requestSearchFocus()
             return true
         }
 
@@ -372,13 +471,6 @@ final class PanelController: NSObject, NSWindowDelegate {
             let idx = min(max(viewModel.selectedIndex, 0), items.count - 1)
             monitor.delete(item: items[idx])
             viewModel.clampSelection(count: currentFilteredItems().count)
-            return true
-        }
-
-        // ⌘, open settings
-        if flags == .command && event.charactersIgnoringModifiers == "," {
-            hide()
-            onOpenSettings()
             return true
         }
 

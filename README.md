@@ -23,7 +23,8 @@ Press **`⇧⌘V`** anywhere to summon a translucent floating panel right near y
   - **Code snippets** automatically detected and displayed in monospace
   - **Images & Screenshots** with inline rounded thumbnails and pixel dimensions
   - **Files** copied from Finder with native file icons and path preview
-- **Pinning & Tabs** — Switch between **All** and **Pinned** tabs (`Tab` key). Pinned items stay at the top and survive history limits and "Clear Unpinned".
+- **Emoji & Symbols tab (like Windows `Win+V`)** — Searchable 8-column grid with categories (`Recent`, `Smileys`, `Hands`, `Symbols`, `Mac`, `Math`, `Tech`), including arrows, Mac key glyphs (`⌘ ⌥ ⇧ ⌃ ↵`), and currencies (`₹ $ € £ ¥ ₿`).
+- **Pinning & Drag-to-Reorder** — Switch between **All**, **Pinned**, and **Emoji** tabs (`Tab` key). Pinned items stay at the top, survive history limits / "Clear Unpinned", and can be reordered by **dragging** or pressing **`⌥↑` / `⌥↓`**.
 - **Instant search & quick paste** — Start typing immediately to filter by content, source app, filename, or type. Press **`⌘1`–`⌘9`** to paste top items directly.
 - **Privacy-first by default**:
   - 100% offline local storage (`~/Library/Application Support/ClipV/`), zero telemetry, zero network requests.
@@ -44,8 +45,10 @@ Press **`⇧⌘V`** anywhere to summon a translucent floating panel right near y
 | Paste selected item | `↵` (Return) |
 | Paste as plain text | `⇧↵` |
 | Quick-paste item 1–9 | `⌘1` – `⌘9` |
-| Switch `All` / `Pinned` tab | `Tab` |
+| Switch `All` / `Pinned` / `Emoji` tab | `Tab` |
 | Pin / Unpin selected item | `⌘P` |
+| Reorder pinned item | Drag or `⌥↑` / `⌥↓` |
+| Navigate Emoji grid | `←` / `→` / `↑` / `↓` |
 | Copy without pasting | `⌘C` |
 | Delete selected item | `⌘⌫` |
 | Focus search bar | `⌘F` |
@@ -56,10 +59,16 @@ Press **`⇧⌘V`** anywhere to summon a translucent floating panel right near y
 
 ## Installation
 
-### Option 1: Download from GitHub Releases (Recommended)
+### Option 1: Homebrew (Recommended)
+
+```bash
+brew install --cask VAIBHAV0526/clipv/clipv
+```
+
+### Option 2: Download from GitHub Releases
 
 1. Go to the [latest release](https://github.com/VAIBHAV0526/ClipV/releases/latest).
-2. Download **`ClipV-1.0.0-macos.dmg`** (or `.zip`).
+2. Download **`ClipV-1.1.0-macos.dmg`** (or `.zip`).
 3. Open the DMG and drag **ClipV.app** into your **Applications** folder.
 4. Launch **ClipV**.
 
@@ -68,7 +77,7 @@ Press **`⇧⌘V`** anywhere to summon a translucent floating panel right near y
 > xattr -cr /Applications/ClipV.app
 > ```
 
-### Option 2: Build from Source
+### Option 3: Build from Source
 
 Requires macOS 14+ and Swift 5.10+ (Xcode Command Line Tools are enough — full Xcode is not required):
 
@@ -76,7 +85,7 @@ Requires macOS 14+ and Swift 5.10+ (Xcode Command Line Tools are enough — full
 git clone https://github.com/VAIBHAV0526/ClipV.git
 cd ClipV
 swift test
-./scripts/build_app.sh 1.0.0
+./scripts/build_app.sh 1.1.0
 open dist/ClipV.app
 ```
 

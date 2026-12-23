@@ -188,4 +188,64 @@ struct ClipVCoreTests {
         #expect(RelativeTimeFormatter.string(from: now.addingTimeInterval(-7200), relativeTo: now) == "2h")
         #expect(RelativeTimeFormatter.string(from: now.addingTimeInterval(-172800), relativeTo: now) == "2d")
     }
+
+    @Test func pinReorderingAndPersistence() throws {
+        let tempDir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = HistoryStore(storageDirectory: tempDir)
+        let a = store.add(
+            ClipboardItem(kind: .text, text: "Alpha", lastCopiedAt: Date(timeIntervalSince1970: 100), contentHash: "a"),
+            maxItems: 10,
+            persistToDisk: false
+        )
+        let b = store.add(
+            ClipboardItem(kind: .text, text: "Beta", lastCopiedAt: Date(timeIntervalSince1970: 200), contentHash: "b"),
+            maxItems: 10,
+            persistToDisk: false
+        )
+        let c = store.add(
+            ClipboardItem(kind: .text, text: "Gamma", lastCopiedAt: Date(timeIntervalSince1970: 300), contentHash: "c"),
+            maxItems: 10,
+            persistToDisk: false
+        )
+
+        store.togglePin(id: a.id, persistToDisk: false)
+        store.togglePin(id: b.id, persistToDisk: false)
+        store.togglePin(id: c.id, persistToDisk: true)
+
+        // Most recently pinned lands at index 0: [Gamma, Beta, Alpha]
+        #expect(store.filtered(tab: .pinned, query: "").map(\.text) == ["Gamma", "Beta", "Alpha"])
+
+        // Move Alpha to top
+        store.movePin(id: a.id, toPositionOf: c.id, persistToDisk: true)
+        #expect(store.filtered(tab: .pinned, query: "").map(\.text) == ["Alpha", "Gamma", "Beta"])
+
+        // Move Gamma down by 1 -> [Alpha, Beta, Gamma]
+        store.movePin(id: c.id, by: 1, persistToDisk: true)
+        #expect(store.filtered(tab: .pinned, query: "").map(\.text) == ["Alpha", "Beta", "Gamma"])
+
+        // Verify order survives reload from disk
+        let reloaded = HistoryStore(storageDirectory: tempDir)
+        reloaded.load()
+        #expect(reloaded.filtered(tab: .pinned, query: "").map(\.text) == ["Alpha", "Beta", "Gamma"])
+    }
+
+    @Test func emojiCatalogSearchAndRecents() {
+        let arrowMatches = EmojiCatalog.filtered(category: .all, query: "arrow", recentSymbols: [])
+        #expect(arrowMatches.contains { $0.symbol == "→" })
+
+        let rupeeMatches = EmojiCatalog.filtered(category: .all, query: "rupee", recentSymbols: [])
+        #expect(rupeeMatches.contains { $0.symbol == "₹" })
+
+        let cmdMatches = EmojiCatalog.filtered(category: .macKeys, query: "cmd", recentSymbols: [])
+        #expect(cmdMatches.contains { $0.symbol == "⌘" })
+
+        let withRecent = EmojiCatalog.filtered(category: .all, query: "", recentSymbols: ["🚀", "₹"])
+        #expect(withRecent[0].symbol == "🚀")
+        #expect(withRecent[1].symbol == "₹")
+
+        let onlyRecent = EmojiCatalog.filtered(category: .recent, query: "", recentSymbols: ["🔥", "⌘"])
+        #expect(onlyRecent.map(\.symbol) == ["🔥", "⌘"])
+    }
 }

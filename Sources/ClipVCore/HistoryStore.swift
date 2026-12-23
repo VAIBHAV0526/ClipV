@@ -99,8 +99,51 @@ public final class HistoryStore {
     public func togglePin(id: UUID, persistToDisk: Bool = true) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].isPinned.toggle()
+        if items[index].isPinned {
+            // Place newly pinned item at the top of pinned order
+            let currentMin = items.compactMap { $0.isPinned && $0.id != id ? $0.pinOrder : nil }.min() ?? 0
+            items[index].pinOrder = currentMin - 1
+        } else {
+            items[index].pinOrder = nil
+        }
+        normalizePinOrder()
         items = sortItems(items)
         save(persistToDisk: persistToDisk)
+    }
+
+    /// Reorders a pinned item to `targetIndex` within the pinned items list (0-based).
+    public func reorderPin(id: UUID, toIndex targetIndex: Int, persistToDisk: Bool = true) {
+        var pinned = items.filter(\.isPinned)
+        guard let fromIndex = pinned.firstIndex(where: { $0.id == id }) else { return }
+        let clampedTarget = min(max(targetIndex, 0), max(pinned.count - 1, 0))
+        guard fromIndex != clampedTarget else { return }
+
+        let moved = pinned.remove(at: fromIndex)
+        pinned.insert(moved, at: clampedTarget)
+
+        let orderMap = Dictionary(uniqueKeysWithValues: pinned.enumerated().map { ($1.id, $0) })
+        for i in items.indices {
+            if let newOrder = orderMap[items[i].id] {
+                items[i].pinOrder = newOrder
+            }
+        }
+        items = sortItems(items)
+        save(persistToDisk: persistToDisk)
+    }
+
+    /// Moves a pinned item relative to its current position (e.g., -1 for up, +1 for down).
+    public func movePin(id: UUID, by delta: Int, persistToDisk: Bool = true) {
+        let pinned = items.filter(\.isPinned)
+        guard let fromIndex = pinned.firstIndex(where: { $0.id == id }) else { return }
+        reorderPin(id: id, toIndex: fromIndex + delta, persistToDisk: persistToDisk)
+    }
+
+    /// Moves a pinned item to the position currently occupied by another pinned item.
+    public func movePin(id: UUID, toPositionOf targetID: UUID, persistToDisk: Bool = true) {
+        guard id != targetID else { return }
+        let pinned = items.filter(\.isPinned)
+        guard let targetIndex = pinned.firstIndex(where: { $0.id == targetID }) else { return }
+        reorderPin(id: id, toIndex: targetIndex, persistToDisk: persistToDisk)
     }
 
     public func markCopied(id: UUID, at date: Date = Date(), persistToDisk: Bool = true) {
@@ -206,10 +249,28 @@ public final class HistoryStore {
         items.reduce(0) { $0 + ($1.isPinned ? 1 : 0) }
     }
 
+    private func normalizePinOrder() {
+        let pinnedSorted = items.filter(\.isPinned).sorted { lhs, rhs in
+            let lo = lhs.pinOrder ?? Int.max
+            let ro = rhs.pinOrder ?? Int.max
+            if lo != ro { return lo < ro }
+            return lhs.lastCopiedAt > rhs.lastCopiedAt
+        }
+        let orderMap = Dictionary(uniqueKeysWithValues: pinnedSorted.enumerated().map { ($1.id, $0) })
+        for i in items.indices where items[i].isPinned {
+            items[i].pinOrder = orderMap[items[i].id]
+        }
+    }
+
     private func sortItems(_ list: [ClipboardItem]) -> [ClipboardItem] {
         list.sorted { lhs, rhs in
             if lhs.isPinned != rhs.isPinned {
                 return lhs.isPinned && !rhs.isPinned
+            }
+            if lhs.isPinned && rhs.isPinned {
+                let lo = lhs.pinOrder ?? Int.max
+                let ro = rhs.pinOrder ?? Int.max
+                if lo != ro { return lo < ro }
             }
             return lhs.lastCopiedAt > rhs.lastCopiedAt
         }

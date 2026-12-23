@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import ClipVCore
 
 struct ClipboardPopupView: View {
@@ -7,6 +8,7 @@ struct ClipboardPopupView: View {
     @ObservedObject var viewModel: PopupViewModel
 
     let onPaste: (ClipboardItem, Bool) -> Void
+    let onPasteText: (String) -> Void
     let onCopy: (ClipboardItem, Bool) -> Void
     let onClose: () -> Void
     let onOpenSettings: () -> Void
@@ -15,8 +17,16 @@ struct ClipboardPopupView: View {
     @FocusState private var isSearchFocused: Bool
 
     private var filteredItems: [ClipboardItem] {
-        let coreTab: HistoryTab = (viewModel.selectedTab == .all) ? .all : .pinned
+        let coreTab: HistoryTab = (viewModel.selectedTab == .pinned) ? .pinned : .all
         return monitor.filtered(tab: coreTab, query: viewModel.searchQuery)
+    }
+
+    private var filteredEmojis: [EmojiEntry] {
+        EmojiCatalog.filtered(
+            category: viewModel.selectedEmojiCategory,
+            query: viewModel.searchQuery,
+            recentSymbols: monitor.settings.recentEmojis
+        )
     }
 
     var body: some View {
@@ -40,7 +50,11 @@ struct ClipboardPopupView: View {
                 Divider()
                     .opacity(0.45)
 
-                itemListArea
+                if viewModel.selectedTab == .emoji {
+                    emojiPickerArea
+                } else {
+                    itemListArea
+                }
 
                 Divider()
                     .opacity(0.45)
@@ -72,8 +86,8 @@ struct ClipboardPopupView: View {
     }
 
     private var headerBar: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
+        HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(
@@ -90,33 +104,37 @@ struct ClipboardPopupView: View {
                 }
 
                 Text("ClipV")
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
             }
 
             Spacer(minLength: 4)
 
-            // Windows Win+V style segmented tabs
+            // Windows Win+V style segmented tabs: All | Pinned | Emoji
             HStack(spacing: 2) {
                 ForEach(ClipVTab.allCases) { tab in
                     let isSelected = viewModel.selectedTab == tab
                     Button {
                         viewModel.selectedTab = tab
                     } label: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 3.5) {
+                            if tab == .emoji {
+                                Text("☺")
+                                    .font(.system(size: 11))
+                            }
                             Text(tab.rawValue)
-                                .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                                .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
                             if tab == .pinned && monitor.pinnedCount > 0 {
                                 Text("\(monitor.pinnedCount)")
-                                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                                     .padding(.horizontal, 4)
-                                    .padding(.vertical, 1)
+                                    .padding(.vertical, 0.5)
                                     .background(
                                         Capsule()
                                             .fill(isSelected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.08))
                                     )
                             }
                         }
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 7.5)
                         .padding(.vertical, 4)
                         .background(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -135,7 +153,7 @@ struct ClipboardPopupView: View {
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 2) {
+            HStack(spacing: 1) {
                 headerIconButton(
                     systemImage: monitor.settings.isPaused ? "play.fill" : "pause.fill",
                     tooltip: monitor.settings.isPaused ? "Resume monitoring" : "Pause monitoring",
@@ -166,9 +184,9 @@ struct ClipboardPopupView: View {
     private func headerIconButton(systemImage: String, tooltip: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(tint)
-                .frame(width: 24, height: 24)
+                .frame(width: 22, height: 22)
                 .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
@@ -181,10 +199,13 @@ struct ClipboardPopupView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
 
-            TextField("Search clipboard history…", text: $viewModel.searchQuery)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12.5))
-                .focused($isSearchFocused)
+            TextField(
+                viewModel.selectedTab == .emoji ? "Search emoji & symbols (e.g., arrow, cmd, rupee)…" : "Search clipboard history…",
+                text: $viewModel.searchQuery
+            )
+            .textFieldStyle(.plain)
+            .font(.system(size: 12.5))
+            .focused($isSearchFocused)
 
             if !viewModel.searchQuery.isEmpty {
                 Button {
@@ -261,8 +282,102 @@ struct ClipboardPopupView: View {
         )
     }
 
+    private var emojiPickerArea: some View {
+        let emojis = filteredEmojis
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 8)
+
+        return VStack(spacing: 0) {
+            // Category pills
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(EmojiCategory.allCases) { category in
+                        if category != .recent || !monitor.settings.recentEmojis.isEmpty {
+                            let isSelected = viewModel.selectedEmojiCategory == category
+                            Button {
+                                viewModel.selectedEmojiCategory = category
+                            } label: {
+                                Text(category.rawValue)
+                                    .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        Capsule()
+                                            .fill(isSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.05))
+                                    )
+                                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+            }
+
+            Divider()
+                .opacity(0.35)
+
+            if emojis.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 28, weight: .light))
+                        .foregroundStyle(.tertiary)
+                    Text(viewModel.selectedEmojiCategory == .recent ? "No recent emojis yet" : "No matching emoji or symbol")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 5) {
+                            ForEach(Array(emojis.enumerated()), id: \.element.id) { index, entry in
+                                let isSelected = index == viewModel.selectedEmojiIndex
+                                Button {
+                                    onPasteText(entry.symbol)
+                                } label: {
+                                    Text(entry.symbol)
+                                        .font(.system(size: entry.symbol.count > 1 ? 12 : 20))
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 36)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .fill(isSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.03))
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .strokeBorder(isSelected ? Color.accentColor.opacity(0.55) : Color.clear, lineWidth: 1.2)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                                .help(entry.name)
+                                .id(entry.id)
+                                .onHover { inside in
+                                    if inside {
+                                        viewModel.selectedEmojiIndex = index
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                    }
+                    .onChange(of: viewModel.selectedEmojiIndex) { _, newIndex in
+                        guard newIndex >= 0, newIndex < emojis.count else { return }
+                        withAnimation(.easeOut(duration: 0.08)) {
+                            proxy.scrollTo(emojis[newIndex].id, anchor: .center)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private var itemListArea: some View {
         let items = filteredItems
+        let canDragReorder = viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
         return Group {
             if items.isEmpty {
                 emptyState
@@ -272,11 +387,13 @@ struct ClipboardPopupView: View {
                         LazyVStack(spacing: 6) {
                             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                                 let isSelected = index == viewModel.selectedIndex
-                                ClipboardRowView(
+                                let isDropTarget = viewModel.dropTargetItemID == item.id && item.isPinned
+                                let row = ClipboardRowView(
                                     item: item,
                                     index: index,
                                     isSelected: isSelected,
                                     isHovered: viewModel.hoveredID == item.id,
+                                    canReorder: item.isPinned && canDragReorder,
                                     showCharCount: monitor.settings.showCharacterCount,
                                     image: item.kind == .image ? monitor.image(for: item) : nil,
                                     onPaste: { plain in
@@ -294,11 +411,38 @@ struct ClipboardPopupView: View {
                                     }
                                 )
                                 .id(item.id)
+                                .overlay(alignment: .top) {
+                                    if isDropTarget {
+                                        Capsule()
+                                            .fill(Color.accentColor)
+                                            .frame(height: 2.5)
+                                            .padding(.horizontal, 4)
+                                            .offset(y: -4)
+                                    }
+                                }
                                 .onHover { inside in
                                     viewModel.hoveredID = inside ? item.id : (viewModel.hoveredID == item.id ? nil : viewModel.hoveredID)
                                     if inside {
                                         viewModel.selectedIndex = index
                                     }
+                                }
+
+                                if item.isPinned && canDragReorder {
+                                    row
+                                        .onDrag {
+                                            viewModel.draggingItemID = item.id
+                                            return NSItemProvider(object: item.id.uuidString as NSString)
+                                        }
+                                        .onDrop(
+                                            of: [UTType.text],
+                                            delegate: PinReorderDropDelegate(
+                                                targetItem: item,
+                                                viewModel: viewModel,
+                                                monitor: monitor
+                                            )
+                                        )
+                                } else {
+                                    row
                                 }
                             }
                         }
@@ -355,7 +499,7 @@ struct ClipboardPopupView: View {
             return "Try another search term or press Esc to clear."
         }
         if viewModel.selectedTab == .pinned {
-            return "Press ⌘P or click the pin icon on any item to keep it handy."
+            return "Press ⌘P or click the pin icon on any item to keep it handy. Drag or press ⌥↑/↓ to reorder."
         }
         if monitor.settings.isPaused {
             return "Click the play icon above to resume capturing copies."
@@ -364,20 +508,38 @@ struct ClipboardPopupView: View {
     }
 
     private var footerBar: some View {
-        HStack(spacing: 9) {
-            keyHint("↵", "Paste")
-            keyHint("⇧↵", "Plain")
-            keyHint("⌘P", "Pin")
-            keyHint("⌘⌫", "Del")
-            Spacer(minLength: 0)
-            if monitor.settings.isPaused {
-                Label("Paused", systemImage: "pause.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.orange)
+        HStack(spacing: 8) {
+            if viewModel.selectedTab == .emoji {
+                let emojis = filteredEmojis
+                if !emojis.isEmpty {
+                    let entry = emojis[min(max(viewModel.selectedEmojiIndex, 0), emojis.count - 1)]
+                    Text("\(entry.symbol)  \(entry.name)")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                keyHint("↵", "Paste")
+                keyHint("⌘C", "Copy")
             } else {
-                Text("\(filteredItems.count) item\(filteredItems.count == 1 ? "" : "s")")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                keyHint("↵", "Paste")
+                keyHint("⇧↵", "Plain")
+                if viewModel.selectedTab == .pinned {
+                    keyHint("⌥↑↓", "Reorder")
+                } else {
+                    keyHint("⌘P", "Pin")
+                }
+                keyHint("Tab", "Tabs")
+                Spacer(minLength: 0)
+                if monitor.settings.isPaused {
+                    Label("Paused", systemImage: "pause.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.orange)
+                } else {
+                    Text("\(filteredItems.count) item\(filteredItems.count == 1 ? "" : "s")")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                }
             }
         }
     }
@@ -410,11 +572,47 @@ struct ClipboardPopupView: View {
     }
 }
 
+private struct PinReorderDropDelegate: DropDelegate {
+    let targetItem: ClipboardItem
+    let viewModel: PopupViewModel
+    let monitor: ClipboardMonitor
+
+    func dropEntered(info: DropInfo) {
+        guard let draggedID = viewModel.draggingItemID, draggedID != targetItem.id else { return }
+        viewModel.dropTargetItemID = targetItem.id
+    }
+
+    func dropExited(info: DropInfo) {
+        if viewModel.dropTargetItemID == targetItem.id {
+            viewModel.dropTargetItemID = nil
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer {
+            viewModel.draggingItemID = nil
+            viewModel.dropTargetItemID = nil
+        }
+        guard let draggedID = viewModel.draggingItemID, draggedID != targetItem.id else {
+            return false
+        }
+        withAnimation(.easeOut(duration: 0.14)) {
+            monitor.movePin(draggedID: draggedID, toPositionOf: targetItem.id)
+        }
+        return true
+    }
+}
+
 private struct ClipboardRowView: View {
     let item: ClipboardItem
     let index: Int
     let isSelected: Bool
     let isHovered: Bool
+    let canReorder: Bool
     let showCharCount: Bool
     let image: NSImage?
     let onPaste: (Bool) -> Void
@@ -430,6 +628,13 @@ private struct ClipboardRowView: View {
                 contentPreview
 
                 HStack(spacing: 6) {
+                    if canReorder && (isHovered || isSelected) {
+                        Image(systemName: "line.3.horizontal")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                            .help("Drag to reorder pinned item (or ⌥↑/⌥↓)")
+                    }
+
                     if item.isPinned {
                         Image(systemName: "pin.fill")
                             .font(.system(size: 9, weight: .semibold))

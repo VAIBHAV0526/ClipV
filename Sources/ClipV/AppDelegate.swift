@@ -24,6 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onSelectPaste: { [weak self] item, forcePlain in
                 self?.handleSelectPaste(item: item, forcePlain: forcePlain)
             },
+            onSelectPasteText: { [weak self] text in
+                self?.handleSelectPasteText(text)
+            },
             onOpenSettings: { [weak self] in
                 self?.openSettings()
             },
@@ -183,7 +186,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func handleSelectPaste(item: ClipboardItem, forcePlain: Bool) {
         let plain = forcePlain || settings.pasteAsPlainTextByDefault
         monitor.prepareForPaste(item: item, plainText: plain)
+        dismissAndTriggerPaste()
+    }
 
+    private func handleSelectPasteText(_ text: String) {
+        monitor.prepareTextForPaste(text)
+        dismissAndTriggerPaste()
+    }
+
+    private func dismissAndTriggerPaste() {
         let targetApp = previousApp
         panelController.hide { [weak self] in
             guard let self else { return }

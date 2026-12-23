@@ -11,6 +11,7 @@ public final class AppSettings: ObservableObject {
         static let hotkey = "clipv.hotkey"
         static let ignoredBundleIDs = "clipv.ignoredBundleIDs"
         static let showCharacterCount = "clipv.showCharacterCount"
+        static let recentEmojis = "clipv.recentEmojis"
     }
 
     private let defaults: UserDefaults
@@ -49,6 +50,10 @@ public final class AppSettings: ObservableObject {
 
     @Published public var showCharacterCount: Bool {
         didSet { defaults.set(showCharacterCount, forKey: Keys.showCharacterCount) }
+    }
+
+    @Published public var recentEmojis: [String] {
+        didSet { defaults.set(recentEmojis, forKey: Keys.recentEmojis) }
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -91,6 +96,17 @@ public final class AppSettings: ObservableObject {
         } else {
             self.showCharacterCount = true
         }
+
+        self.recentEmojis = defaults.stringArray(forKey: Keys.recentEmojis) ?? []
+    }
+
+    public func recordRecentEmoji(_ symbol: String, limit: Int = 16) {
+        var updated = recentEmojis.filter { $0 != symbol }
+        updated.insert(symbol, at: 0)
+        if updated.count > limit {
+            updated = Array(updated.prefix(limit))
+        }
+        recentEmojis = updated
     }
 
     public func addIgnoredBundleID(_ bundleID: String) {
