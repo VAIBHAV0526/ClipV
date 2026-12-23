@@ -1,0 +1,29 @@
+# Build artifacts
+.build/
+.swiftpm/
+dist/
+*.dmg
+*.zip
+*.app
+*.dSYM
+
+# Xcode
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+
+# Secrets / signing
+*.p12
+*.mobileprovision
+*.keychain
+
+# Generated icon staging
+build-assets/icon.iconset/
