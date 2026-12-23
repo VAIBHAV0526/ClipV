@@ -1,6 +1,6 @@
 cask "clipv" do
   version "1.1.0"
-  sha256 "PENDING_RELEASE_SHA256"
+  sha256 "7f8ce96d04c1b3dd5e440e2679758f30e38ca51d25951de53d1c4e7390945882"
 
   url "https://github.com/VAIBHAV0526/ClipV/releases/download/v#{version}/ClipV-#{version}-macos.dmg"
   name "ClipV"
